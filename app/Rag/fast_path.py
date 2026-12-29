@@ -381,14 +381,26 @@ Règles :
 _llm_fast: Optional[ChatAnthropic] = None
 
 
+def _fast_extra_body() -> dict:
+    """Effort bas et, par défaut, pas de réflexion : pour une réponse courte tirée d'une ligne de la
+    base, la réflexion de Haiku 5.5 n'ajoute que de l'attente (≈ 2 s mesurées le 26 déc.).
+    La doc autorise thinking « disabled » en effort low ou medium. FAST_THINKING=adaptive pour la remettre."""
+    body = {"output_config": {"effort": os.getenv("FAST_EFFORT", "low")}}
+    if os.getenv("FAST_THINKING", "disabled") == "disabled":
+        body["thinking"] = {"type": "disabled"}
+    return body
+
+
 def get_fast_llm() -> ChatAnthropic:
     """Singleton : réutilise la connexion HTTP keep-alive vers l'API (TTFT plus court)."""
     global _llm_fast
     if _llm_fast is None:
         _llm_fast = ChatAnthropic(
-            model_name="claude-haiku-4-5-20251001",
-            temperature=0.3,
-            max_tokens=600,
+            model_name=os.getenv("FAST_MODEL", "claude-haiku-5-5"),
+            # Pas de temperature : non documentée avec la réflexion adaptative des modèles 5.x.
+            # La réflexion compte dans max_tokens : 600 deviendrait trop juste.
+            max_tokens=1024,
+            model_kwargs={"extra_body": _fast_extra_body()},
             api_key=os.getenv("ANTHROPIC_API_KEY"),
         )
     return _llm_fast
@@ -571,6 +583,9 @@ async def prepare_fast_answer(route: FastRoute, question: str, history: list[dic
     if route.kind == "job_search":
         # Réponse fixe depuis le profil : aucun poste visé inventé
         profile = await canonical.get_profile()
+        if profile.get("disponible") is False:
+            return FastAnswer(_once("Je ne suis pas en recherche active : je suis en poste en ce moment. "
+                                    "Je reste ouvert aux échanges professionnels 🤝"), "", "job_search:en_poste")
         wanted = (profile.get("recherche_type") or "").strip()
         if not wanted:
             return FastAnswer(_once("Je n'ai pas cette information."), "", "job_search:vide")
@@ -609,7 +624,11 @@ async def prepare_fast_answer(route: FastRoute, question: str, history: list[dic
         nav_line = guide({"op": "navigate", "path": "/cv"}, {"op": "focus", "target": "cv-certifications"})
         if not certs:
             return FastAnswer(_once("Mes certifications sont indiquées sur la page CV 📜"), nav_line, "certifications:page")
-        lines = [f"- **{r['titre']}** — {r['statut']}" + (f" : {r['description']}" if r.get("description") else "")
+        def cert_status(r: dict) -> str:
+            if r.get("en_cours"):
+                return "en préparation"
+            return "obtenue" if r.get("diplome_obtenu") else r["statut"]
+        lines = [f"- **{r['titre']}** — {cert_status(r)}" + (f". {r['description']}" if r.get("description") else "")
                  for r in certs]
         return FastAnswer(_once("Côté certifications 📜\n\n" + "\n".join(lines)),
                           nav_line if route.navigate else "", "certifications")

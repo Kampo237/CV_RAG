@@ -422,3 +422,7 @@ donnees_portfolio_bd.md
 
 # Traces exportées de LangSmith (conversations de visiteurs, numéros) — jamais dans le dépôt public
 dataset/
+
+# Journaux du script de test de la vague 1
+.vague1_logs/
+.env.main

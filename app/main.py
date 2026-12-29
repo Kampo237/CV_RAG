@@ -481,7 +481,7 @@ _request_counts: dict[str, int] = {}
 # Fix I — lit la valeur depuis .env (MAX_REQUESTS_PER_SESSION=10 dans .env)
 # Fallback a 50 si la variable n'est pas definie
 MAX_REQUESTS_PER_SESSION = int(os.getenv("MAX_REQUESTS_PER_SESSION", "50"))
-RAG_MODE = os.getenv("RAG_MODE", "automate")  # "automate" ou "agent"
+RAG_MODE = os.getenv("RAG_MODE", "agent")  # "agent" (production) ou "automate"
 
 def check_rate_limit(session_id: str) -> bool:
     if not session_id:

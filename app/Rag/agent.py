@@ -21,6 +21,7 @@ Outils (cf. BACKEND_NEON_SOURCE_DE_VERITE.md) :
 
 import os
 import logging
+import datetime
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -55,7 +56,8 @@ _llm_agent: Optional[ChatAnthropic] = None
 # chatbot de portfolio, "low" suffit (moins de réflexion, moins d'appels
 # d'outils, pas de préambule). Le SDK installé ne connaît pas encore
 # `output_config` comme argument nommé → on le passe via extra_body.
-AGENT_EFFORT = os.getenv("AGENT_EFFORT", "low")
+AGENT_MODEL = os.getenv("AGENT_MODEL", "claude-sonnet-5-5")
+AGENT_EFFORT = os.getenv("AGENT_EFFORT", "medium")
 
 
 def _get_agent_llm() -> ChatAnthropic:
@@ -63,7 +65,9 @@ def _get_agent_llm() -> ChatAnthropic:
     global _llm_agent
     if _llm_agent is None:
         _llm_agent = ChatAnthropic(
-            model_name="claude-sonnet-5",
+            model_name=AGENT_MODEL,
+            # La réflexion compte dans max_tokens ; le défaut de langchain-anthropic couperait la réponse.
+            max_tokens=4096,
             # `temperature` est refusé par ce modèle (400 invalid_request_error) — ne pas le passer.
             api_key=os.getenv("ANTHROPIC_API_KEY"),
             model_kwargs={"extra_body": {"output_config": {"effort": AGENT_EFFORT}}},
@@ -236,6 +240,7 @@ Règles de source (STRICTES) :
    principal actuel ». Les emplois secondaires et sur appel ne sont cités que si le visiteur
    demande tous mes emplois, avec leur statut exact (un poste sur appel n'est ni un
    emploi régulier ni un temps partiel).
+7. Si le profil indique disponible = false, ne dis jamais que je cherche un emploi.
 
 ────────────────────────────────────────
 ## RÈGLES DE RÉPONSE
@@ -252,6 +257,7 @@ Règles de source (STRICTES) :
   via ce chat et je peux te le transmettre directement par texto si tu veux."
   Ne le mentionne qu'une seule fois par conversation, et seulement si c'est naturel.
 - Adapte la langue au visiteur (français/anglais).
+- Témoignages : n'attribue jamais de genre ni de lien à leur auteur (pas de « une collègue », « il », « elle ») ; reprends son nom tel qu'il est en base, et cite seulement ce que dit le témoignage.
 - Ne termine PAS systématiquement par une question : le plus souvent, conclus simplement ou
   laisse une ouverture sans point d'interrogation. Une relance reste possible de temps en temps.
 - Si le message du visiteur mêle une demande (navigation, thème) et un commentaire ou une
@@ -370,7 +376,7 @@ class TurnContext:
 
 
 def _site_note(site: dict) -> str:
-    parts = []
+    parts = [f"date du jour {datetime.date.today().isoformat()}"]
     if site.get("path"):
         parts.append(f"page actuelle {site['path']}")
     if site.get("theme") in THEME_MODES:

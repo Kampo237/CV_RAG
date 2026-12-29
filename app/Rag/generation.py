@@ -60,13 +60,30 @@ def extract_clarification_question(rephrased: str) -> str:
     return rephrased.strip()[len(CLARIFY_PREFIX):].strip()
 
 
+_llm_cache: dict = {}
+
+
+def _fast_extra_body() -> dict:
+    """Effort bas et, par défaut, pas de réflexion : pour une réponse courte tirée d'une ligne de la
+    base, la réflexion de Haiku 5.5 n'ajoute que de l'attente (≈ 2 s mesurées le 26 déc.).
+    La doc autorise thinking « disabled » en effort low ou medium. FAST_THINKING=adaptive pour la remettre."""
+    body = {"output_config": {"effort": os.getenv("FAST_EFFORT", "low")}}
+    if os.getenv("FAST_THINKING", "disabled") == "disabled":
+        body["thinking"] = {"type": "disabled"}
+    return body
+
+
 def get_llm(temperature: float = 0) -> ChatAnthropic:
-    """Retourne une instance du LLM Claude configurée"""
-    return ChatAnthropic(
-        model_name="claude-haiku-4-5-20251001",
-        temperature=temperature,
-        api_key=os.getenv("ANTHROPIC_API_KEY")
-    )
+    """Client Claude partagé (le paramètre temperature est gardé pour compatibilité, mais ignoré :
+    les modèles 5.x ne le documentent pas avec la réflexion adaptative)."""
+    if "llm" not in _llm_cache:
+        _llm_cache["llm"] = ChatAnthropic(
+            model_name=os.getenv("FAST_MODEL", "claude-haiku-5-5"),
+            max_tokens=1024,
+            api_key=os.getenv("ANTHROPIC_API_KEY"),
+            model_kwargs={"extra_body": _fast_extra_body()},
+        )
+    return _llm_cache["llm"]
 
 
 # =============================================================================
